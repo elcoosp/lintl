@@ -82,12 +82,25 @@ if ! echo "$EXPECTED  $TMP/$ARCHIVE" | sha256sum -c - >/dev/null 2>&1 && \
 fi
 say "checksum verified ($EXPECTED)"
 
-# 3. Extract and install (tar.gz everywhere; the Windows release is a zip
-#    that Git Bash's unzip — present on every GitHub runner image — opens).
+# 3. Extract and install (tar.gz everywhere; the Windows release is a zip).
+#    Extractors in preference order: unzip (stock Git Bash on older runner
+#    images), 7z (current windows-latest images dropped unzip from the
+#    Git Bash PATH but ship 7z — the release staging step uses it too),
+#    then bsdtar/tar (libarchive-based tar reads zips).
 mkdir -p "$BIN_DIR"
 case "$ARCHIVE" in
     *.zip)
-        unzip -o "$TMP/$ARCHIVE" -d "$TMP" >/dev/null
+        if command -v unzip >/dev/null 2>&1; then
+            unzip -o "$TMP/$ARCHIVE" -d "$TMP" >/dev/null
+        elif command -v 7z >/dev/null 2>&1; then
+            7z x -y -o"$TMP" "$TMP/$ARCHIVE" >/dev/null
+        elif command -v bsdtar >/dev/null 2>&1; then
+            bsdtar -xf "$TMP/$ARCHIVE" -C "$TMP"
+        elif command -v tar >/dev/null 2>&1; then
+            tar -xf "$TMP/$ARCHIVE" -C "$TMP"
+        else
+            say "need unzip, 7z, or tar to extract the Windows zip release"; exit 1
+        fi
         cp "$TMP/lintl.exe" "$BIN_DIR/lintl.exe"
         BIN="$BIN_DIR/lintl.exe"
         ;;
