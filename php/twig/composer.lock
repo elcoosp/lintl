@@ -4,15 +4,15 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b2f5d7b25d2dd7f51b87debd87dea7ec",
+    "content-hash": "70864c571e3f4f96e3c91cb2d0acd7ca",
     "packages": [
         {
-            "name": "lintel/lintel",
+            "name": "lintl/lintl",
             "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../lintel",
-                "reference": "7582bdc0e6cba0fd707dc8db0c96dc92420774bb"
+                "url": "../lintl",
+                "reference": "b9e01c3ce9e41ad4831fc7834c7e82bcdaa54723"
             },
             "require": {
                 "composer-plugin-api": "^2.0",
@@ -28,33 +28,33 @@
             },
             "type": "composer-plugin",
             "extra": {
-                "class": "Lintel\\Installer\\Plugin"
+                "class": "Lintl\\Installer\\Plugin"
             },
             "autoload": {
                 "psr-4": {
-                    "Lintel\\": "src/"
+                    "Lintl\\": "src/"
                 }
             },
             "autoload-dev": {
                 "psr-4": {
-                    "Lintel\\Tests\\": "tests/"
+                    "Lintl\\Tests\\": "tests/"
                 }
             },
             "license": [
                 "MIT"
             ],
-            "description": "Lintel dev tooling: the binary installer plugin and the no-watcher dev loader (architecture doc §6.10, §12)",
+            "description": "Lintl dev tooling: the binary installer plugin and the no-watcher dev loader (architecture doc §6.10, §12)",
             "transport-options": {
                 "relative": true
             }
         },
         {
-            "name": "lintel/runtime",
+            "name": "lintl/runtime",
             "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../runtime",
-                "reference": "19464bcfe6dfc749c71678c33784965d394677d7"
+                "reference": "2f30a8fa78d2aa80f8f0c61ade12af08340f3e47"
             },
             "require": {
                 "php": ">=8.5"
@@ -75,7 +75,7 @@
             },
             "autoload-dev": {
                 "psr-4": {
-                    "Lintel\\Tests\\": "tests/"
+                    "Lintl\\Tests\\": "tests/"
                 }
             },
             "scripts": {
@@ -89,7 +89,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "The Lintel PHP runtime: the escaping helpers compiled markup calls (architecture doc §6.8)",
+            "description": "The Lintl PHP runtime: the escaping helpers compiled markup calls (architecture doc §6.8)",
             "transport-options": {
                 "relative": true
             }

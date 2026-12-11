@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "eb2133a9fbb89a17c77ce7eb84ffbb98",
+    "content-hash": "06c92388368e732d9b74230dfa436430",
     "packages": [
         {
             "name": "phpstan/extension-installer",

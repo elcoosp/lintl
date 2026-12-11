@@ -4,16 +4,16 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9c5fc2f6867d9704b68cc4344a723c8b",
+    "content-hash": "efbb83a1db73aa60980aa7290c274eb4",
     "packages": [],
     "packages-dev": [
         {
-            "name": "lintel/runtime",
+            "name": "lintl/runtime",
             "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../runtime",
-                "reference": "19464bcfe6dfc749c71678c33784965d394677d7"
+                "reference": "2f30a8fa78d2aa80f8f0c61ade12af08340f3e47"
             },
             "require": {
                 "php": ">=8.5"
@@ -34,7 +34,7 @@
             },
             "autoload-dev": {
                 "psr-4": {
-                    "Lintel\\Tests\\": "tests/"
+                    "Lintl\\Tests\\": "tests/"
                 }
             },
             "scripts": {
@@ -48,7 +48,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "The Lintel PHP runtime: the escaping helpers compiled markup calls (architecture doc §6.8)",
+            "description": "The Lintl PHP runtime: the escaping helpers compiled markup calls (architecture doc §6.8)",
             "transport-options": {
                 "relative": true
             }
