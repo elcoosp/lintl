@@ -1,7 +1,7 @@
 // The T-13 offline contract: "works offline after first load." The service
 // worker precaches every asset the page needs — the page makes no other
 // network requests, so cache-first answers everything from here on.
-const CACHE = 'lintl-playground-v1';
+const CACHE = 'lintl-playground-v2';
 const ASSETS = [
   './',
   './index.html',
