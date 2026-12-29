@@ -278,7 +278,7 @@ fn usage_errors_cover_flags_paths_and_modes() {
     let path = source.to_str().expect("utf8 path");
     assert_eq!(
         usage_error(&[]),
-        "missing command: build, check, analyze, stats, rules, init, watch or migrate"
+        "missing command: build, check, fmt, analyze, stats, rules, init, watch or migrate"
     );
     assert!(usage_error(&["compile", path]).contains("unknown command `compile`"));
     assert!(usage_error(&["build", "--wat", path]).contains("unknown flag `--wat`"));

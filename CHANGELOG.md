@@ -47,6 +47,22 @@ shared a blind spot by construction. M1 closes it:
   oracle's single divergence is the investigated, inert apostrophe-entity
   choice documented above.
 
+- **`lintl fmt` — the deterministic JSX layout formatter** (architecture
+  §8.6): `crates/lintl-core/src/fmt.rs` (`format_source`) reprints every
+  outermost JSX root in Prettier-like layout — text/expression-only
+  elements that fit the 80-column budget stay inline, element children
+  break two spaces per level with the closing tag aligned, over-width
+  attributes wrap one per line, `{ … }` expressions and
+  `<script>/<style>/<textarea>/<pre>` bodies are copied verbatim, and PHP
+  outside the roots is untouched. Output is a fixed point
+  (`format(format(x)) == format(x)`); a source the scanner rejects is
+  refused with its diagnostics. CLI: `lintl fmt <paths>` (stdout),
+  `--write` (in place), `--check` (CI gate: exit 1 + differing paths,
+  writes nothing). The AST's `Fragment` now carries `end_offset` (the
+  formatter's root range). Contract: `docs/fmt.md`; tests:
+  `crates/lintl-core/tests/fmt.rs` (11) + `crates/lintl-cli/tests/fmt.rs`
+  (5).
+
 Nothing else lands here first; the 0.1.0 scope is cut below.
 
 ## [0.1.0]

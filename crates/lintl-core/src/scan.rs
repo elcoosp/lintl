@@ -1246,6 +1246,7 @@ impl<'s> Scanner<'s> {
                 children,
                 line,
                 offset,
+                end_offset: self.pos,
             });
         }
         let name = self.take_tag_name();

@@ -26,8 +26,8 @@ use std::ops::ControlFlow;
 use std::path::{absolute, Path, PathBuf};
 
 use lintl_core::{
-    builtin_rule_metas, collect_inventory, compile, compile_analyzed, ChildHint, ChildKind,
-    Diagnostic, Options, Target, TypeHints,
+    builtin_rule_metas, collect_inventory, compile, compile_analyzed, format_source, ChildHint,
+    ChildKind, Diagnostic, Options, Target, TypeHints,
 };
 
 mod cache;
@@ -41,6 +41,7 @@ lintl — the JSX-for-PHP compiler CLI (architecture doc §6.7 subset)
 USAGE:
     lintl build <paths>... [--target=string|stream|rfc] [--format=text|json] [--out DIR | --in-place] [--manifest [PATH]]
     lintl check <paths>... [--target=string|stream|rfc] [--format=text|json] [--types PATH]
+    lintl fmt <paths>... [--check | --write]
     lintl analyze <paths>... [--types PATH] [--target=string|stream|rfc] [--format=text|json]
     lintl stats <paths>... [--format=text|json]
     lintl rules [--format=text|json]
@@ -69,6 +70,11 @@ COMMANDS:
              paths, exit 0
     init     scaffold a runnable demo: hello.lintl.php source + compiled hello.php;
              with --demo N (1-5) scaffold one of the five T-15 demos instead
+    fmt      reformat JSX layout deterministically (Prettier-like markup
+             indentation; PHP outside JSX and PHP expressions inside `{ … }`
+             are left verbatim): the formatted source goes to stdout by
+             default, `--write` rewrites each file in place, `--check` writes
+             nothing and exits 1 when any file differs (listing those paths)
     migrate  rewrite `.lintl.php` sources IN PLACE to the native RFC-parity
              lowering (docs/rfc-alignment.md): each source compiles with
              Target::Rfc and its JSX becomes `new \\Markup\\Element(...)` calls,
@@ -96,6 +102,9 @@ FLAGS:
                     recompiles and nothing is stored (CI or debugging);
                     `check`, `analyze`, `migrate` and `stats` never touch
                     the cache
+    --write         with `fmt`: rewrite each source file in place
+    --check         with `fmt`: write nothing; exit 1 when any source differs
+                    from its formatted form (paths listed on stdout)
     --types PATH    the analyze report file (analyze compiles against it;
                     check renders its stale entries as advisories). Without
                     it analyze reads each source's own
@@ -264,6 +273,14 @@ enum Invocation {
         /// surface as advisories (§7.3-Y2, `docs/type-elision.md`).
         types: Option<PathBuf>,
     },
+    /// `lintl fmt <paths> [--write | --check]`: deterministic JSX layout
+    /// formatting (architecture §8.6) — stdout by default, `--write` in
+    /// place, `--check` exits 1 when a file differs.
+    Fmt {
+        paths: Vec<PathBuf>,
+        write: bool,
+        check: bool,
+    },
     /// `lintl analyze [paths] [--types PATH]`: the §7.3-Y2 pass
     /// (`docs/type-elision.md`) — compile each source with the `PHPStan`
     /// bridge's proven child types driving escape elision, write the PHP
@@ -376,6 +393,11 @@ pub fn run(
             dry_run,
             backup,
         } => run_migrate(&paths, format, dry_run, backup, stdout, stderr),
+        Invocation::Fmt {
+            paths,
+            write,
+            check,
+        } => run_fmt(&paths, write, check, stdout, stderr),
         Invocation::Check {
             paths,
             target,
@@ -396,19 +418,7 @@ pub fn run(
             let sources = collect_sources(&paths)?;
             Ok(stats(&sources, format, stdout, stderr))
         }
-        Invocation::Init { path, demo } => {
-            let report = init_demo(&path, demo)?;
-            writeln!(
-                stdout,
-                "wrote {} ({} lines of .lintl.php)\ncompiled {} — edit the source and run \
-                 `lintl build {}` to rebuild",
-                report.source.display(),
-                report.lines,
-                report.compiled.display(),
-                report.source.display()
-            )?;
-            Ok(0)
-        }
+        Invocation::Init { path, demo } => run_init(&path, demo, stdout),
         Invocation::Rules { format } => rules(format, stdout),
         Invocation::Watch {
             paths,
@@ -434,6 +444,25 @@ pub fn run(
             ))
         }
     }
+}
+
+/// `init`: scaffold the demo, then report the written and compiled paths.
+///
+/// # Errors
+///
+/// Propagates [`init_demo`]'s I/O errors and stdout write failures.
+fn run_init(path: &Path, demo: Option<usize>, stdout: &mut dyn Write) -> Result<i32, CliError> {
+    let report = init_demo(path, demo)?;
+    writeln!(
+        stdout,
+        "wrote {} ({} lines of .lintl.php)\ncompiled {} — edit the source and run \
+         `lintl build {}` to rebuild",
+        report.source.display(),
+        report.lines,
+        report.compiled.display(),
+        report.source.display()
+    )?;
+    Ok(0)
 }
 
 /// The `build` invocation's knobs, bundled so the engine entry points stay
@@ -510,6 +539,76 @@ fn run_migrate(
 ) -> Result<i32, CliError> {
     let sources = collect_sources(paths)?;
     Ok(migrate(&sources, format, dry_run, backup, stdout, stderr))
+}
+
+/// `fmt`: collect the sources, format each, report.
+///
+/// # Errors
+///
+/// Propagates [`collect_sources`]'s path errors.
+fn run_fmt(
+    paths: &[PathBuf],
+    write: bool,
+    check: bool,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<i32, CliError> {
+    let sources = collect_sources(paths)?;
+    Ok(fmt_sources(&sources, write, check, stdout, stderr))
+}
+
+/// `fmt` over already-collected sources.
+fn fmt_sources(
+    sources: &[PathBuf],
+    write: bool,
+    check: bool,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i32 {
+    let mut failed = false;
+    let mut differing = false;
+    for source in sources {
+        let original = match fs::read_to_string(source) {
+            Ok(text) => text,
+            Err(error) => {
+                let _ = writeln!(stderr, "lintl: cannot read {}: {error}", source.display());
+                failed = true;
+                continue;
+            }
+        };
+        match format_source(&original) {
+            Ok(formatted) => {
+                let changed = formatted != original;
+                if write {
+                    if changed {
+                        if let Err(error) = fs::write(source, &formatted) {
+                            let _ = writeln!(
+                                stderr,
+                                "lintl: cannot write {}: {error}",
+                                source.display()
+                            );
+                            failed = true;
+                        }
+                    }
+                } else if check {
+                    if changed {
+                        differing = true;
+                        let _ = writeln!(stdout, "{}", source.display());
+                    }
+                } else if let Err(error) = stdout.write_all(formatted.as_bytes()) {
+                    let _ = writeln!(stderr, "lintl: cannot write output: {error}");
+                    failed = true;
+                }
+            }
+            Err(diagnostics) => {
+                failed = true;
+                for diagnostic in &diagnostics {
+                    let _ = writeln!(stderr, "{}", diagnostic.render(&original));
+                }
+            }
+        }
+    }
+    i32::from(failed || (check && differing))
 }
 
 /// `check`'s `--types` pre-check: an explicit report must exist (analyze
@@ -828,59 +927,79 @@ fn value_flag(args: &[String], index: &mut usize, missing: &str) -> Result<Strin
     Ok(value.clone())
 }
 
+/// The commands that do not share the `build`/`check`/`stats` argument
+/// surface: help/version short-circuits, `fmt`, `analyze`, `rules`, `init`
+/// and `watch` — or `None` for the four table commands. An unknown command
+/// returns the usage error naming the valid verbs.
+fn special_command(command: &str, args: &[String]) -> Result<Option<Invocation>, CliError> {
+    match command {
+        "--help" | "-h" => Ok(Some(Invocation::Help)),
+        "--version" => Ok(Some(Invocation::Version)),
+        "fmt" => {
+            let parsed = match parse_fmt(args)? {
+                ControlFlow::Break(invocation) => return Ok(Some(invocation)),
+                ControlFlow::Continue(parsed) => parsed,
+            };
+            Ok(Some(Invocation::Fmt {
+                paths: parsed.paths,
+                write: parsed.write,
+                check: parsed.check,
+            }))
+        }
+        "analyze" => {
+            let parsed = match parse_analyze(args)? {
+                ControlFlow::Break(invocation) => return Ok(Some(invocation)),
+                ControlFlow::Continue(parsed) => parsed,
+            };
+            Ok(Some(Invocation::Analyze {
+                paths: parsed.paths,
+                types: parsed.types,
+                target: parsed.target,
+                format: parsed.format,
+            }))
+        }
+        "rules" => {
+            let format = match parse_rules(args)? {
+                ControlFlow::Break(invocation) => return Ok(Some(invocation)),
+                ControlFlow::Continue(format) => format,
+            };
+            Ok(Some(Invocation::Rules { format }))
+        }
+        "init" => {
+            let (path, demo) = parse_init(args)?;
+            Ok(Some(Invocation::Init { path, demo }))
+        }
+        "watch" => {
+            let (paths, socket, foreground) = match parse_watch(args)? {
+                ControlFlow::Break(invocation) => return Ok(Some(invocation)),
+                ControlFlow::Continue(parsed) => parsed,
+            };
+            Ok(Some(Invocation::Watch {
+                paths,
+                socket,
+                foreground,
+            }))
+        }
+        "build" | "check" | "stats" | "migrate" => Ok(None),
+        other => Err(CliError(format!(
+            "unknown command `{other}`: expected build, check, fmt, stats, rules, init, \
+             watch or migrate"
+        ))),
+    }
+}
+
 /// Parse `args` (the program name is already stripped) into an
 /// [`Invocation`]. Flags are order-free and must precede nothing — paths
 /// and flags interleave freely — but `--in-place`/`--out` are `build`-only.
 fn parse(args: &[String]) -> Result<Invocation, CliError> {
     let Some(command) = args.first() else {
         return Err(CliError(
-            "missing command: build, check, analyze, stats, rules, init, watch or migrate".into(),
+            "missing command: build, check, fmt, analyze, stats, rules, init, watch or migrate"
+                .into(),
         ));
     };
-    match command.as_str() {
-        "--help" | "-h" => return Ok(Invocation::Help),
-        "--version" => return Ok(Invocation::Version),
-        "build" | "check" | "stats" | "migrate" => {}
-        "analyze" => {
-            let args = match parse_analyze(&args[1..])? {
-                ControlFlow::Break(invocation) => return Ok(invocation),
-                ControlFlow::Continue(parsed) => parsed,
-            };
-            return Ok(Invocation::Analyze {
-                paths: args.paths,
-                types: args.types,
-                target: args.target,
-                format: args.format,
-            });
-        }
-        "rules" => {
-            let format = match parse_rules(&args[1..])? {
-                ControlFlow::Break(invocation) => return Ok(invocation),
-                ControlFlow::Continue(format) => format,
-            };
-            return Ok(Invocation::Rules { format });
-        }
-        "init" => {
-            let (path, demo) = parse_init(&args[1..])?;
-            return Ok(Invocation::Init { path, demo });
-        }
-        "watch" => {
-            let (paths, socket, foreground) = match parse_watch(&args[1..])? {
-                ControlFlow::Break(invocation) => return Ok(invocation),
-                ControlFlow::Continue(parsed) => parsed,
-            };
-            return Ok(Invocation::Watch {
-                paths,
-                socket,
-                foreground,
-            });
-        }
-        other => {
-            return Err(CliError(format!(
-                "unknown command `{other}`: expected build, check, stats, rules, init, watch \
-                 or migrate"
-            )))
-        }
+    if let Some(invocation) = special_command(command, &args[1..])? {
+        return Ok(invocation);
     }
     let is_build = command == "build" || command == "migrate";
     let is_migrate = command == "migrate";
@@ -1026,6 +1145,52 @@ fn parse_init(args: &[String]) -> Result<(PathBuf, Option<usize>), CliError> {
         }
     }
     Ok((path.unwrap_or_else(|| PathBuf::from(".")), demo))
+}
+
+/// The parsed `fmt` flags and paths.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct FmtArgs {
+    paths: Vec<PathBuf>,
+    write: bool,
+    check: bool,
+}
+
+/// Parse the `fmt` invocation: paths plus `--write` / `--check` (mutually
+/// exclusive), the shared global short-circuits.
+fn parse_fmt(args: &[String]) -> Result<ControlFlow<Invocation, FmtArgs>, CliError> {
+    let mut paths: Vec<PathBuf> = vec![];
+    let mut write = false;
+    let mut check = false;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => return Ok(ControlFlow::Break(Invocation::Help)),
+            "--version" => return Ok(ControlFlow::Break(Invocation::Version)),
+            "--write" => write = true,
+            "--check" => check = true,
+            s if s.starts_with('-') => {
+                return Err(CliError(format!("unknown flag `{s}`: see `lintl --help`")))
+            }
+            path => paths.push(PathBuf::from(path)),
+        }
+    }
+    if paths.is_empty() {
+        return Err(CliError("`lintl fmt` needs at least one path".into()));
+    }
+    if write && check {
+        return Err(CliError(
+            "--write and --check are mutually exclusive".into(),
+        ));
+    }
+    for path in &paths {
+        if !path.exists() {
+            return Err(CliError(format!("no such path: {}", path.display())));
+        }
+    }
+    Ok(ControlFlow::Continue(FmtArgs {
+        paths,
+        write,
+        check,
+    }))
 }
 
 /// Parse the `watch` invocation: `lintl watch [paths]... [--socket PATH]

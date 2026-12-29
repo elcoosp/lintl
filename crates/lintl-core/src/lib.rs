@@ -67,6 +67,7 @@
 pub mod analyze;
 pub mod ast;
 pub mod emit;
+pub mod fmt;
 pub mod inventory;
 pub mod scan;
 pub mod text;
@@ -75,6 +76,7 @@ pub mod validate;
 pub use analyze::{stale_hints, ChildHint, ChildKind, StaleHint, TypeHints};
 pub use ast::{visit_node, visit_roots, NodeVisitor};
 pub use emit::AnalyzeLowering;
+pub use fmt::format_source;
 pub use inventory::{collect_inventory, DeclaredComponent, FileInventory, Invocation};
 pub use lintl_diag::{json_escape, Code, Diagnostic, Severity, SourceMap};
 pub use validate::{builtin_rule_metas, builtin_rules, registry_metas, RuleMeta, ValidationRule};

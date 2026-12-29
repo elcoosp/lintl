@@ -84,6 +84,20 @@ of the workspace. Markup regions stay the scanner's job: the PHP grammar
 does not model JSX, so the lane contributes declaration structure while
 lintl-core remains the authority on component invocations.
 
+## Formatting (`lintl fmt`)
+
+`lintl fmt <paths>` reprints every outermost JSX root in Prettier-like
+layout and leaves the surrounding PHP — and PHP expressions inside
+`{ … }` — byte-for-byte for PHP-CS-Fixer/Pint/Mago. Text/expression-only
+elements that fit the 80-column budget stay inline; elements with element
+children break two spaces per level with the closing tag aligned to the
+opening tag; over-width attributes wrap one per line; `<script>`,
+`<style>`, `<textarea>` and `<pre>` bodies are copied verbatim. Default
+mode prints to stdout, `--write` rewrites in place, and `--check` is the
+CI gate (exit 1 plus the differing paths, writing nothing). The format is
+a fixed point, and files the scanner rejects are refused untouched with
+their diagnostics. Full contract: [`docs/fmt.md`](https://github.com/elcoosp/lintl/blob/main/docs/fmt.md).
+
 ## Reviewing migrations (`migrate --dry-run`)
 
 `lintl migrate --dry-run` prints a unified diff per file without writing

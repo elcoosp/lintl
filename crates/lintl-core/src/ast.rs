@@ -39,6 +39,8 @@ pub enum Node {
         line: u32,
         /// Absolute byte offset of the `<`.
         offset: usize,
+        /// Absolute byte offset just past the closing `</>`.
+        end_offset: usize,
     },
 }
 
@@ -261,6 +263,7 @@ mod tests {
             ],
             line: 0,
             offset: 0,
+            end_offset: 0,
         };
         let mut counter = Counter::default();
         visit_node(&fragment, &mut counter);
